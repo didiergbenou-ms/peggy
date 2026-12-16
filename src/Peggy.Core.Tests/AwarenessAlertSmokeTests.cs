@@ -70,10 +70,12 @@ internal static class AwarenessAlertSmokeTests
             .MaterialUpdates.Single();
         TestAssert.True(manager.IsTierEnabled(AlertTier.Critical) &&
             manager.IsTierEnabled(AlertTier.Attention), "Awareness preference disabled a higher tier.");
+        var beforeDowngradeUpdate = critical.UpdatedUtc;
         var downgrade = manager.Apply([Decision(important, AlertTier.Awareness)], [important], now);
-        TestAssert.True(downgrade.MaterialUpdates.Count == 0 && critical.Tier == AlertTier.Awareness &&
-            !manager.GetActiveAlerts().Any(alert => alert.Id == critical.Id),
-            "Filtering Awareness left a stale higher-priority alert after a real downgrade.");
+        TestAssert.True(downgrade.MaterialUpdates.Count == 0 && critical.Tier == AlertTier.Critical &&
+            critical.UpdatedUtc == beforeDowngradeUpdate &&
+            manager.GetActiveAlerts().Any(alert => alert.Id == critical.Id),
+            "Disabling Awareness rewrote or hid an existing higher-tier alert.");
         var groupActive = Message("group-active", now);
         var groupHidden = groupActive with { Id = "group-hidden", ReceivedAt = now.AddSeconds(1) };
         var group = manager.Apply(

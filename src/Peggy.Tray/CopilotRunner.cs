@@ -861,7 +861,7 @@ public sealed class CopilotRunner : IAsyncDisposable
                     "cross-thread-message-alias",
                     "Copilot returned a message alias from another thread.");
             }
-            var isTeams = allowedMessages[item.MessageIds[0]].Source == MessageSource.Teams;
+            var isTeams = allowedMessages[item.MessageIds[0]].Source == Peggy.Core.MessageSource.Teams;
             var recipient = item.Recipient?.Trim().ToLowerInvariant();
             if (isTeams && (item.MessageIds.Count != 1 ||
                 recipient is not ("user" or "team" or "other" or "unknown") ||

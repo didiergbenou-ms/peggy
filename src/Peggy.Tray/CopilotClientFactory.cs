@@ -10,7 +10,6 @@ internal static class CopilotClientFactory
         {
             Connection = RuntimeConnection.ForStdio(path: copilotPath),
             WorkingDirectory = AppContext.BaseDirectory,
-            LogLevel = CopilotLogLevel.Error,
-            EnableRemoteSessions = false
+            LogLevel = CopilotLogLevel.Error
         });
 }
