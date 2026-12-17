@@ -89,7 +89,7 @@ public sealed class AlertManager
                         StringComparison.Ordinal))
                 .OrderByDescending(alert => alert.UpdatedUtc)
                 .FirstOrDefault();
-            if (existing is null && !IsTierEnabled(tier))
+            if (!IsTierEnabled(tier))
             {
                 continue;
             }
