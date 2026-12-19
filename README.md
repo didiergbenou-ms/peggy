@@ -269,6 +269,7 @@ material-change hash. Alerts can be:
 - Resolved.
 - Dismissed.
 - Snoozed for one hour.
+- Archived automatically at day rollover for seven days of local history.
 - Reclassified between Critical, Attention, and Awareness.
 - Used as focused context for a Peggy conversation.
 
@@ -289,19 +290,20 @@ This takes effect on Save without restarting or deleting history. Re-enabling
 shows still-active stored Awareness items, but does not replay messages skipped
 while off or generate catch-up pop-ups. Awareness remains non-interrupting.
 
-At the start of each local calendar day, Peggy clears previous-day Critical,
-Attention, and Awareness alerts from the active list, including snoozed alerts.
+At the start of each local calendar day, Peggy moves previous-day Critical,
+Attention, and Awareness alerts (including snoozed alerts) from the Active
+view into the Archived view. Peggy keeps seven days of archived history.
 Newly detected alerts and new source activity today can still raise alerts,
-including in a previously cleared conversation. This also runs while
+including in a previously archived conversation. This also runs while
 monitoring is paused or Peggy is sleeping, and catches up on launch or Windows
 resume. It does not wait for the next Outlook/Teams poll.
 
-Daily clearing dismisses the local alert rather than marking the work resolved.
-Dismissed records follow the existing local history retention; Outlook/Teams
-messages, monitoring cursors, seen-message markers, feedback and settings are not
-deleted or reset. A previous-day evaluation finishing after midnight cannot bring
-its old notification back unless it contains new activity today. This reset does
-not discard older messages that Peggy first discovers today.
+Daily clearing archives the local alert rather than marking the work resolved.
+Outlook/Teams messages, monitoring cursors, seen-message markers, feedback and
+settings are not deleted or reset. A previous-day evaluation finishing after
+midnight cannot bring its old notification back unless it contains new activity
+today. This reset does not discard older messages that Peggy first discovers
+today.
 
 Before adding a new alert or re-notifying a due snoozed alert, Peggy refreshes
 the exact Outlook/Teams conversation through WorkIQ and applies a local
@@ -795,7 +797,7 @@ About** shows the same version (for example, `v0.1.15`) and lets you copy it.
 
 | Command | Behavior |
 | --- | --- |
-| **Open alerts** | Opens active Critical, Attention, and Awareness alerts |
+| **Open alerts** | Opens Active and Archived alert views |
 | **Talk to Peggy** | Starts a local voice conversation |
 | **Unload voice models** | Ends voice activity and releases native model memory |
 | **Check now** | Runs a monitoring check even while scheduled sleep is active |
@@ -813,12 +815,14 @@ About** shows the same version (for example, `v0.1.15`) and lets you copy it.
 
 The Alert Center shows:
 
+- Active and Archived tabs.
 - The alert tier and source.
 - A concise summary.
 - Why Peggy flagged the item.
 - The verified **Open in Outlook** or **Open in Teams** action.
 - Resolve, dismiss, dismiss-all, snooze, feedback, tier correction, context,
-  and conversation controls.
+  and conversation controls in the Active view.
+- Read-only archived cards (newest first) in the Archived view.
 
 When privacy masking is active, details remain hidden until
 **Reveal details** is explicitly confirmed. A reveal expires after one minute.

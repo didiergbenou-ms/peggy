@@ -909,7 +909,8 @@ public partial class App : Application
     private void RefreshUi(bool showPersistentCards)
     {
         var active = _alertManager.GetActiveAlerts();
-        _alertCenter.UpdateAlerts(active, ShouldMaskAlertContent());
+        var archived = _alertManager.GetArchivedAlerts();
+        _alertCenter.UpdateAlerts(active, archived, ShouldMaskAlertContent());
         var critical = active.FirstOrDefault(alert =>
             alert.Tier == AlertTier.Critical);
         if (_conversation.IsActive && critical is not null)
@@ -1559,7 +1560,7 @@ public partial class App : Application
         var alertContextGateHeld = false;
         var safeToResume = false;
         _alertCenter.Hide();
-        _alertCenter.UpdateAlerts([], maskContent: false);
+        _alertCenter.UpdateAlerts([], [], maskContent: false);
         _alertCenter.ClearCriticalBanner();
         _bubble.HideNow();
         _alertsMenu.Enabled = false;
@@ -2340,7 +2341,10 @@ public partial class App : Application
             Log("BUBBLE ALERT OPEN SKIPPED: monitoring session changed.");
             return;
         }
-        _alertCenter.UpdateAlerts(_alertManager.GetActiveAlerts(), ShouldMaskAlertContent());
+        _alertCenter.UpdateAlerts(
+            _alertManager.GetActiveAlerts(),
+            _alertManager.GetArchivedAlerts(),
+            ShouldMaskAlertContent());
         _alertCenter.ShowNearTaskbar();
         if (!_alertCenter.FocusAlert(alertId))
         {
@@ -2560,7 +2564,7 @@ public partial class App : Application
             _alertCenter.ClearCriticalBanner();
             _conversationWindow.ClearCritical();
             RefreshUi(showPersistentCards: false);
-            Log($"ALERT DAY CLEAR count={cleared}");
+            Log($"ALERT DAY ARCHIVE count={cleared}");
         }
         if (_savedAlertCleanupVersion < _alertCleanupVersion)
         {

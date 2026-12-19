@@ -302,6 +302,7 @@ public sealed class EncryptedStateStore
         state.SeenMessages ??= [];
         state.CreditHistory ??= [];
         state.AuditLog ??= [];
+        _ = AlertDayPolicy.PruneArchivedAlerts(state, nowUtc);
 
         var cutoff = nowUtc.AddDays(-PeggyDefaults.AuditRetentionDays);
         state.AuditLog.RemoveAll(entry => entry.TimestampUtc < cutoff);

@@ -15,6 +15,7 @@ public static class PeggyDefaults
     public const string CopilotContextTierLong = "long_context";
     public const string ActiveCasesFolder = "Inbox/Cases/Active";
     public const int AuditRetentionDays = 30;
+    public const int AlertArchiveRetentionDays = 7;
     public const int StartupLookbackMinutes = 5;
     public const int DefaultMonitoringIntervalMinutes = 5;
     public const int MonitoringBatchSize = 20;

@@ -12,7 +12,8 @@ public enum AlertStatus
     Active,
     Snoozed,
     Resolved,
-    Dismissed
+    Dismissed,
+    Archived
 }
 
 public enum FeedbackKind

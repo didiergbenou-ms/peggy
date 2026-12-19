@@ -64,15 +64,40 @@ internal static class DailyAlertSmokeTests
         TestAssert.Equal(6, AlertDayPolicy.ClearPreviousDays(state, midnight, zone),
             "Daily clearing did not cover active/snoozed alerts of all three tiers.");
         TestAssert.True(state.Alerts.Take(6).All(alert =>
-                alert.Status == AlertStatus.Dismissed &&
+                alert.Status == AlertStatus.Archived &&
                 alert.SnoozedUntilUtc is null && alert.UpdatedUtc == midnight) &&
             today.Status == AlertStatus.Active && resolved.Status == AlertStatus.Resolved &&
             resolved.UpdatedUtc == previous && state.Alerts.Count == 8,
-            "Clearing must retain local history and today's renewed activity, without claiming resolution.");
+            "Clearing must archive previous-day history and retain today's renewed activity.");
         TestAssert.Equal(retainedState, PreservedState(state),
             "Clearing alerts changed unrelated settings, cursor, seen messages, feedback, audit or credits.");
         TestAssert.Equal(0, AlertDayPolicy.ClearPreviousDays(state, midnight, zone),
             "Day clearing was not idempotent.");
+
+        var archiveRetention = new PeggyStateDocument();
+        archiveRetention.Alerts.Add(new AlertRecord
+        {
+            Tier = AlertTier.Attention,
+            Status = AlertStatus.Archived,
+            Summary = "Archived old",
+            FirstSeenUtc = midnight.AddDays(-12),
+            LastActivityUtc = midnight.AddDays(-12),
+            UpdatedUtc = midnight.AddDays(-8)
+        });
+        archiveRetention.Alerts.Add(new AlertRecord
+        {
+            Tier = AlertTier.Critical,
+            Status = AlertStatus.Archived,
+            Summary = "Archived recent",
+            FirstSeenUtc = midnight.AddDays(-3),
+            LastActivityUtc = midnight.AddDays(-3),
+            UpdatedUtc = midnight.AddDays(-3)
+        });
+        AlertDayPolicy.ClearPreviousDays(archiveRetention, midnight, zone);
+        TestAssert.True(
+            archiveRetention.Alerts.Count == 1 &&
+            archiveRetention.Alerts[0].Summary == "Archived recent",
+            "Archive retention did not prune alerts older than seven days.");
 
         var localMidnight = new DateTimeOffset(DateTime.Today).ToUniversalTime();
         var store = new EncryptedStateStore(Path.Combine(directory, "daily-alerts.dat"));
@@ -84,8 +109,8 @@ internal static class DailyAlertSmokeTests
         var manager = new PeggyStateManager(store);
         await manager.InitializeAsync();
         var reloaded = await store.LoadAsync();
-        TestAssert.True(manager.State.Alerts[0].Status == AlertStatus.Dismissed &&
-            reloaded.Alerts[0].Status == AlertStatus.Dismissed &&
+        TestAssert.True(manager.State.Alerts[0].Status == AlertStatus.Archived &&
+            reloaded.Alerts[0].Status == AlertStatus.Archived &&
             reloaded.Alerts[1].Status == AlertStatus.Active &&
             reloaded.SeenMessages.Single().MessageId == "old-source-message",
             "Starting Peggy did not persist prior-day clearing while preserving today's alerts and deduplication.");
@@ -182,14 +207,21 @@ internal static class DailyAlertSmokeTests
             state.State.Settings.MonitoringPaused = true;
             state.State.Settings.MonitoringScheduleEnabled = false;
             Set(app, "_scheduledSleeping", false);
-            center.UpdateAlerts(state.State.Alerts, false);
+            center.UpdateAlerts(
+                state.State.Alerts
+                    .Where(alert => alert.Status == AlertStatus.Active)
+                    .ToList(),
+                state.State.Alerts
+                    .Where(alert => alert.Status == AlertStatus.Archived)
+                    .ToList(),
+                false);
             center.ShowCriticalBanner(old, false);
             window.ShowCritical(old, false);
             bubble.Say(old.Summary, new Point(420, 420), 60, () => throw new Exception("Stale bubble activated."));
             Complete(Invoke(app, "EvaluateMonitoringScheduleAsync", false, false, false));
             TestAssert.True(!bubble.IsVisible &&
                 ((Border)center.FindName("CriticalBanner")).Visibility == Visibility.Collapsed &&
-                old.Status == AlertStatus.Dismissed && today.Status == AlertStatus.Active &&
+                old.Status == AlertStatus.Archived && today.Status == AlertStatus.Active &&
                 state.State.Settings.MonitoringPaused,
                 "Daily clearing depended on polling or left a stale bubble/banner while paused.");
             TestAssert.Equal("0 active, 1 awareness", ((TextBlock)center.FindName("StatusText")).Text,
@@ -221,7 +253,7 @@ internal static class DailyAlertSmokeTests
             state.State.Settings.MonitoringSleepMinute = (minute + 120) % 1440;
             Set(app, "_scheduledSleeping", true);
             Complete(Invoke(app, "EvaluateMonitoringScheduleAsync", false, false, false));
-            TestAssert.True(asleep.Status == AlertStatus.Dismissed &&
+            TestAssert.True(asleep.Status == AlertStatus.Archived &&
                 (bool)Field("_scheduledSleeping").GetValue(app)!,
                 "A sleeping Peggy did not clear old snoozed alerts.");
 
@@ -238,7 +270,7 @@ internal static class DailyAlertSmokeTests
             Complete(reload);
             var persisted = reload.Result;
             TestAssert.True(persisted.Alerts.Where(alert => alert.Id != today.Id)
-                    .All(alert => alert.Status == AlertStatus.Dismissed),
+                    .All(alert => alert.Status == AlertStatus.Archived),
                 "A later timer evaluation did not retry the failed daily cleanup save.");
         }
         finally

@@ -123,6 +123,17 @@
       <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
     </Style>
 
+    <Style x:Key="ViewToggleButtonStyle"
+           TargetType="Button"
+           BasedOn="{StaticResource ButtonBaseStyle}">
+      <Setter Property="MinHeight" Value="30"/>
+      <Setter Property="Padding" Value="11,5"/>
+      <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
+      <Setter Property="Background" Value="#FAF7F4"/>
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+      <Setter Property="FontSize" Value="11"/>
+    </Style>
+
     <Style x:Key="TextActionButtonStyle"
            TargetType="Button"
            BasedOn="{StaticResource ButtonBaseStyle}">
@@ -358,14 +369,28 @@
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
           <TextBlock Grid.Column="0"
                      Text="Your alerts"
                      FontSize="17"
                      FontWeight="SemiBold"
                      Foreground="{StaticResource TextBrush}"/>
+          <StackPanel Grid.Column="1"
+                      Orientation="Horizontal"
+                      Margin="12,0,0,0">
+            <Button x:Name="ActiveViewButton"
+                    Content="Active"
+                    Style="{StaticResource ViewToggleButtonStyle}"
+                    Click="ShowActiveView_Click"/>
+            <Button x:Name="ArchivedViewButton"
+                    Content="Archived"
+                    Style="{StaticResource ViewToggleButtonStyle}"
+                    Margin="8,0,0,0"
+                    Click="ShowArchivedView_Click"/>
+          </StackPanel>
           <TextBlock x:Name="ListCaptionText"
-                     Grid.Column="1"
+                     Grid.Column="2"
                      Text="Prioritized by Peggy"
                      FontSize="11"
                      Foreground="{StaticResource MutedTextBrush}"

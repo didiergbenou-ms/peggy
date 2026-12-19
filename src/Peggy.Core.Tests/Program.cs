@@ -282,7 +282,7 @@ static bool TryRenderAlertCenter(string[] arguments)
 
             var window = new AlertCenterWindow();
             window.Show();
-            window.UpdateAlerts(alerts, maskContent: false);
+            window.UpdateAlerts(alerts, [], maskContent: false);
             PumpDispatcher(TimeSpan.FromMilliseconds(160));
             SaveWindowContent(
                 window,
@@ -299,7 +299,7 @@ static bool TryRenderAlertCenter(string[] arguments)
                 Path.Combine(directory, "alert-center-health.png"));
 
             window.SetMonitoringInterrupted(false, 0, now);
-            window.UpdateAlerts([], maskContent: false);
+            window.UpdateAlerts([], [], maskContent: false);
             PumpDispatcher(TimeSpan.FromMilliseconds(80));
             SaveWindowContent(
                 window,
@@ -515,7 +515,7 @@ static bool TryRenderUiSuite(string[] arguments)
 
             var bubble = new SpeechBubbleWindow();
             var bubbleCenter = new AlertCenterWindow();
-            bubbleCenter.UpdateAlerts([alert], maskContent: false);
+            bubbleCenter.UpdateAlerts([alert], [], maskContent: false);
             bubble.Say(
                 alert.Summary,
                 new Point(420, 420),

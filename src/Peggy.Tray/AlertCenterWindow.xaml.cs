@@ -12,11 +12,16 @@ public partial class AlertCenterWindow : Window
 {
     private string? _criticalAlertId;
     private string _assistantName = "Peggy";
+    private bool _showArchived;
+    private bool _maskContent;
+    private IReadOnlyList<AlertRecord> _activeAlerts = [];
+    private IReadOnlyList<AlertRecord> _archivedAlerts = [];
 
     public AlertCenterWindow()
     {
         InitializeComponent();
         VersionText.Text = PeggyReleaseVersion.Display;
+        ApplyViewToggleState();
         Closing += (_, args) =>
         {
             args.Cancel = true;
@@ -49,30 +54,23 @@ public partial class AlertCenterWindow : Window
     public event Action<string>? CriticalSwitchRequested;
 
     public void UpdateAlerts(
-        IReadOnlyList<AlertRecord> alerts,
+        IReadOnlyList<AlertRecord> activeAlerts,
+        IReadOnlyList<AlertRecord> archivedAlerts,
         bool maskContent)
     {
-        CardsPanel.Children.Clear();
-        var active = alerts
+        _maskContent = maskContent;
+        _activeAlerts = activeAlerts
             .Where(alert => alert.Status == AlertStatus.Active)
             .OrderBy(alert => alert.Tier)
             .ThenByDescending(alert => alert.LastActivityUtc)
             .ToList();
-        var persistentCount = active.Count(alert =>
-            alert.Tier is AlertTier.Critical or AlertTier.Attention);
-        var awarenessCount = active.Count(alert =>
-            alert.Tier == AlertTier.Awareness);
-        StatusText.Text = active.Count == 0
-            ? "No active alerts"
-            : $"{persistentCount} active, {awarenessCount} awareness";
-        ListCaptionText.Text = active.Count == 0
-            ? $"{_assistantName} is still watching"
-            : $"{active.Count} " +
-              $"{(active.Count == 1 ? "item" : "items")}, " +
-              "highest priority first";
-        DismissAllButton.IsEnabled = active.Count > 0;
+        _archivedAlerts = archivedAlerts
+            .Where(alert => alert.Status == AlertStatus.Archived)
+            .OrderByDescending(alert => alert.UpdatedUtc)
+            .ThenByDescending(alert => alert.LastActivityUtc)
+            .ToList();
         if (_criticalAlertId is not null &&
-            !active.Any(alert =>
+            !_activeAlerts.Any(alert =>
                 alert.Tier == AlertTier.Critical &&
                 string.Equals(
                     alert.Id,
@@ -82,16 +80,85 @@ public partial class AlertCenterWindow : Window
             ClearCriticalBanner();
         }
 
-        if (active.Count == 0)
+        RenderAlerts();
+    }
+
+    private void RenderAlerts()
+    {
+        CardsPanel.Children.Clear();
+        ApplyViewToggleState();
+        if (_showArchived)
         {
-            CardsPanel.Children.Add(CreateEmptyState());
+            StatusText.Text = _archivedAlerts.Count == 0
+                ? "No archived alerts"
+                : $"{_archivedAlerts.Count} archived";
+            ListCaptionText.Text = _archivedAlerts.Count == 0
+                ? "Archived items appear after the daily reset"
+                : $"{_archivedAlerts.Count} " +
+                  $"{(_archivedAlerts.Count == 1 ? "item" : "items")}, newest first";
+            DismissAllButton.IsEnabled = false;
+            if (_archivedAlerts.Count == 0)
+            {
+                CardsPanel.Children.Add(CreateEmptyState(showArchived: true));
+                return;
+            }
+
+            foreach (var alert in _archivedAlerts)
+            {
+                CardsPanel.Children.Add(CreateArchivedCard(alert, _maskContent));
+            }
             return;
         }
 
-        foreach (var alert in active)
+        var persistentCount = _activeAlerts.Count(alert =>
+            alert.Tier is AlertTier.Critical or AlertTier.Attention);
+        var awarenessCount = _activeAlerts.Count(alert =>
+            alert.Tier == AlertTier.Awareness);
+        StatusText.Text = _activeAlerts.Count == 0
+            ? "No active alerts"
+            : $"{persistentCount} active, {awarenessCount} awareness";
+        ListCaptionText.Text = _activeAlerts.Count == 0
+            ? $"{_assistantName} is still watching"
+            : $"{_activeAlerts.Count} " +
+              $"{(_activeAlerts.Count == 1 ? "item" : "items")}, " +
+              "highest priority first";
+        DismissAllButton.IsEnabled = _activeAlerts.Count > 0;
+        if (_activeAlerts.Count == 0)
         {
-            CardsPanel.Children.Add(CreateCard(alert, maskContent));
+            CardsPanel.Children.Add(CreateEmptyState(showArchived: false));
+            return;
         }
+
+        foreach (var alert in _activeAlerts)
+        {
+            CardsPanel.Children.Add(CreateCard(alert, _maskContent));
+        }
+    }
+
+    private void ApplyViewToggleState()
+    {
+        SetViewToggleState(ActiveViewButton, !_showArchived);
+        SetViewToggleState(ArchivedViewButton, _showArchived);
+    }
+
+    private void SetViewToggleState(Button button, bool selected)
+    {
+        button.Foreground = selected
+            ? Brushes.White
+            : GetResourceBrush("MutedTextBrush", Brushes.DimGray);
+        button.Background = selected
+            ? GetResourceBrush(
+                "BrandBrush",
+                new SolidColorBrush(Color.FromRgb(184, 75, 48)))
+            : new SolidColorBrush(Color.FromRgb(250, 247, 244));
+        button.BorderBrush = selected
+            ? GetResourceBrush(
+                "BrandBrush",
+                new SolidColorBrush(Color.FromRgb(184, 75, 48)))
+            : GetResourceBrush(
+                "BorderBrush",
+                new SolidColorBrush(Color.FromRgb(229, 219, 211)));
+        button.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
     }
 
     public void ShowNearTaskbar()
@@ -129,6 +196,11 @@ public partial class AlertCenterWindow : Window
 
     public bool FocusAlert(string alertId)
     {
+        if (_showArchived)
+        {
+            _showArchived = false;
+            RenderAlerts();
+        }
         var cards = CardsPanel.Children.OfType<Border>()
             .Where(card => card.Tag is string).ToList();
         var target = cards.FirstOrDefault(card =>
@@ -437,6 +509,126 @@ public partial class AlertCenterWindow : Window
         return border;
     }
 
+    private Border CreateArchivedCard(AlertRecord alert, bool maskContent)
+    {
+        var tierBrush = GetTierBrush(alert.Tier);
+        var border = new Border
+        {
+            Background = GetResourceBrush("SurfaceBrush", Brushes.White),
+            BorderBrush = GetResourceBrush(
+                "BorderBrush",
+                new SolidColorBrush(Color.FromRgb(229, 219, 211))),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(14),
+            Margin = new Thickness(0, 0, 0, 14),
+            SnapsToDevicePixels = true
+        };
+        border.SetResourceReference(
+            UIElement.EffectProperty,
+            "CardShadow");
+
+        var cardGrid = new Grid();
+        cardGrid.ColumnDefinitions.Add(
+            new ColumnDefinition { Width = new GridLength(5) });
+        cardGrid.ColumnDefinitions.Add(
+            new ColumnDefinition
+            {
+                Width = new GridLength(1, GridUnitType.Star)
+            });
+        cardGrid.Children.Add(new Border
+        {
+            Background = tierBrush,
+            CornerRadius = new CornerRadius(14, 0, 0, 14)
+        });
+        var panel = new StackPanel
+        {
+            Margin = new Thickness(17, 16, 17, 15)
+        };
+        Grid.SetColumn(panel, 1);
+        cardGrid.Children.Add(panel);
+        border.Child = cardGrid;
+
+        var header = new Grid();
+        header.ColumnDefinitions.Add(
+            new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(
+            new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(
+            new ColumnDefinition
+            {
+                Width = new GridLength(1, GridUnitType.Star)
+            });
+        header.ColumnDefinitions.Add(
+            new ColumnDefinition { Width = GridLength.Auto });
+        panel.Children.Add(header);
+
+        header.Children.Add(CreateBadge(
+            alert.Tier.ToString(),
+            tierBrush,
+            GetTierSurfaceBrush(alert.Tier)));
+        var sourceBadge = CreateBadge(
+            GetSourceName(alert.Source),
+            GetSourceBrush(alert.Source),
+            GetSourceSurfaceBrush(alert.Source));
+        sourceBadge.Margin = new Thickness(7, 0, 0, 0);
+        Grid.SetColumn(sourceBadge, 1);
+        header.Children.Add(sourceBadge);
+
+        var archived = new TextBlock
+        {
+            Text = $"Archived {FormatActivityTime(alert.UpdatedUtc)}",
+            Foreground = GetResourceBrush(
+                "MutedTextBrush",
+                Brushes.DimGray),
+            FontSize = 11,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(archived, 3);
+        header.Children.Add(archived);
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = maskContent
+                ? "Archived details are hidden while your screen may be visible."
+                : alert.Summary,
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 16,
+            FontWeight = FontWeights.SemiBold,
+            LineHeight = 22,
+            Foreground = GetResourceBrush(
+                "TextBrush",
+                new SolidColorBrush(Color.FromRgb(45, 42, 39))),
+            Margin = new Thickness(0, 12, 0, 0)
+        });
+
+        if (!maskContent && !string.IsNullOrWhiteSpace(alert.Reason))
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = alert.Reason,
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 12,
+                LineHeight = 18,
+                Foreground = GetResourceBrush(
+                    "MutedTextBrush",
+                    Brushes.DimGray),
+                Margin = new Thickness(0, 8, 0, 0)
+            });
+        }
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = $"Last activity {FormatActivityTime(alert.LastActivityUtc)}",
+            Foreground = GetResourceBrush(
+                "MutedTextBrush",
+                Brushes.DimGray),
+            FontSize = 11,
+            Margin = new Thickness(0, 10, 0, 0)
+        });
+        return border;
+    }
+
     private Button CreateButton(
         string text,
         string alertId,
@@ -456,11 +648,11 @@ public partial class AlertCenterWindow : Window
         return button;
     }
 
-    private Border CreateEmptyState()
+    private Border CreateEmptyState(bool showArchived)
     {
         var iconGlyph = new DecorativeTextBlock
         {
-            Text = "\uE73E",
+            Text = showArchived ? "\uE9D1" : "\uE73E",
             FontFamily = new FontFamily("Segoe MDL2 Assets"),
             FontSize = 22,
             Foreground = GetResourceBrush(
@@ -486,7 +678,9 @@ public partial class AlertCenterWindow : Window
         content.Children.Add(icon);
         content.Children.Add(new TextBlock
         {
-            Text = "You're all caught up",
+            Text = showArchived
+                ? "No archived alerts yet"
+                : "You're all caught up",
             FontSize = 17,
             FontWeight = FontWeights.SemiBold,
             Foreground = GetResourceBrush(
@@ -497,7 +691,9 @@ public partial class AlertCenterWindow : Window
         });
         content.Children.Add(new TextBlock
         {
-            Text = $"{_assistantName} will keep watching for what matters.",
+            Text = showArchived
+                ? $"Archived alerts from the last {PeggyDefaults.AlertArchiveRetentionDays} days will appear here."
+                : $"{_assistantName} will keep watching for what matters.",
             FontSize = 12,
             Foreground = GetResourceBrush(
                 "MutedTextBrush",
@@ -572,6 +768,23 @@ public partial class AlertCenterWindow : Window
         {
             TierChanged?.Invoke(alertId, tier);
         }
+    }
+
+    private void ShowActiveView_Click(object sender, RoutedEventArgs e)
+        => SetArchivedView(false);
+
+    private void ShowArchivedView_Click(object sender, RoutedEventArgs e)
+        => SetArchivedView(true);
+
+    private void SetArchivedView(bool showArchived)
+    {
+        if (_showArchived == showArchived)
+        {
+            return;
+        }
+
+        _showArchived = showArchived;
+        RenderAlerts();
     }
 
     private void Hide_Click(object sender, RoutedEventArgs e)

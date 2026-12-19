@@ -199,6 +199,13 @@ public sealed class AlertManager
             .ThenByDescending(alert => alert.LastActivityUtc)
             .ToList();
 
+    public IReadOnlyList<AlertRecord> GetArchivedAlerts()
+        => _state.State.Alerts
+            .Where(alert => alert.Status == AlertStatus.Archived)
+            .OrderByDescending(alert => alert.UpdatedUtc)
+            .ThenByDescending(alert => alert.LastActivityUtc)
+            .ToList();
+
     public int ClearPreviousDays(DateTimeOffset nowUtc)
         => AlertDayPolicy.ClearPreviousDays(_state.State, nowUtc);
 

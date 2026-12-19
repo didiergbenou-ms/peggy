@@ -94,6 +94,18 @@ internal static class DesktopSmokeTests
             LastActivityUtc = now,
             UpdatedUtc = now
         };
+        var archivedAlert = new AlertRecord
+        {
+            ThreadId = "archived-thread",
+            Source = MessageSource.Email,
+            Tier = AlertTier.Critical,
+            Status = AlertStatus.Archived,
+            Summary = "Archived escalation summary",
+            Reason = "The original escalation has been preserved for history.",
+            FirstSeenUtc = now.AddDays(-1),
+            LastActivityUtc = now.AddDays(-1),
+            UpdatedUtc = now
+        };
         var window = new AlertCenterWindow();
         TestAssert.Equal(
             PeggyReleaseVersion.Display,
@@ -104,7 +116,7 @@ internal static class DesktopSmokeTests
             window.Height == 780 &&
             !Find<Button>(window, "DismissAllButton").IsEnabled,
             "The polished Alert Center size or empty action state regressed.");
-        window.UpdateAlerts([alert], maskContent: false);
+        window.UpdateAlerts([alert], [archivedAlert], maskContent: false);
         TestAssert.Equal(
             "1 active, 0 awareness",
             Find<TextBlock>(window, "StatusText").Text,
@@ -124,15 +136,30 @@ internal static class DesktopSmokeTests
                     "Find in ",
                     StringComparison.Ordinal) == true),
             "Alert Center did not explain or identify the alert source.");
+        FindButton(window, "Archived").RaiseEvent(
+            new RoutedEventArgs(Button.ClickEvent));
+        TestAssert.True(
+            Find<TextBlock>(window, "StatusText").Text == "1 archived" &&
+            Descendants<TextBlock>(window).Any(text =>
+            text.Text == archivedAlert.Summary) &&
+            Find<Button>(window, "DismissAllButton").IsEnabled == false &&
+            !Descendants<Button>(window).Any(button =>
+            string.Equals(
+                button.Content?.ToString(),
+                "Resolve",
+                StringComparison.Ordinal)),
+            "Archived alerts were not shown in the read-only archived view.");
+        FindButton(window, "Active").RaiseEvent(
+            new RoutedEventArgs(Button.ClickEvent));
         alert.SourceReference =
             "https://teams.microsoft.com/l/message/thread/linked";
-        window.UpdateAlerts([alert], maskContent: false);
+        window.UpdateAlerts([alert], [archivedAlert], maskContent: false);
         TestAssert.True(
             FindButton(window, "Open in Teams").Visibility ==
                 Visibility.Visible,
             "Alert Center did not expose a recovered Teams link.");
 
-        window.UpdateAlerts([alert], maskContent: true);
+        window.UpdateAlerts([alert], [archivedAlert], maskContent: true);
         TestAssert.True(
             !Descendants<TextBlock>(window).Any(text =>
                 text.Text == alert.Summary) &&
@@ -180,7 +207,7 @@ internal static class DesktopSmokeTests
             alert.Summary,
             Find<TextBlock>(window, "CriticalText").Text,
             "Critical alert banner omitted its summary.");
-        window.UpdateAlerts([], maskContent: false);
+        window.UpdateAlerts([], [], maskContent: false);
         TestAssert.True(
             Find<Border>(window, "CriticalBanner").Visibility ==
                 Visibility.Collapsed &&
@@ -199,7 +226,7 @@ internal static class DesktopSmokeTests
             Visibility.Collapsed,
             Find<Border>(window, "CriticalBanner").Visibility,
             "Critical alert banner did not clear.");
-        window.UpdateAlerts([alert], maskContent: true);
+        window.UpdateAlerts([alert], [archivedAlert], maskContent: true);
 
         string? resolved = null;
         string? dismissed = null;
