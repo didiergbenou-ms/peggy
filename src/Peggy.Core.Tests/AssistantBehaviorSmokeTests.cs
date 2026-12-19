@@ -1244,6 +1244,24 @@ internal static class AssistantBehaviorSmokeTests
                     typeof(CopilotRunner),
                     "ResolveCopilot"),
                 "The explicit Copilot executable override was ignored.");
+            var overrideCandidates = InvokePrivate<IReadOnlyList<string>>(
+                typeof(CopilotRunner),
+                "EnumerateSdkCopilotCandidates",
+                explicitCopilotPath);
+            TestAssert.True(
+                overrideCandidates.Count == 1 &&
+                string.Equals(
+                    overrideCandidates[0],
+                    explicitCopilotPath,
+                    StringComparison.OrdinalIgnoreCase),
+                "Peggy ignored an explicit Copilot path override while choosing SDK candidates.");
+            TestAssert.True(
+                InvokePrivate<bool>(
+                    typeof(CopilotRunner),
+                    "IsSdkProtocolMismatch",
+                    new InvalidOperationException(
+                        "SDK protocol version mismatch: SDK supports versions 3-3, but server reports version 4.")),
+                "Peggy did not detect the documented Copilot SDK protocol mismatch.");
             await using (var runner = new CopilotRunner(
                 new PeggySettings
                 {

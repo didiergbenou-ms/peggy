@@ -1283,7 +1283,7 @@ external writes.
 | `PEGGY_WORKIQ_ACCOUNT` | Current-user account preference, synchronized after verified sign-in | Encrypted account selected during first-run sign-in |
 | `PEGGY_WORKIQ_PATH` | Explicit `workiq.exe` or compatible wrapper path | Auto-detected |
 | `PEGGY_MESSAGE_PROVIDER` | `workiq` or `mock` | `workiq` |
-| `PEGGY_COPILOT_PATH` | Explicit `copilot.exe` path | `PATH`, then the current user's WinGet links |
+| `PEGGY_COPILOT_PATH` | Explicit `copilot.exe` path | `PATH`, then the current user's WinGet links, then installed `%USERPROFILE%\.copilot-cli` runtimes when SDK protocol fallback is needed |
 | `PEGGY_COPILOT_MODEL` | Process-level Copilot model override | Saved setting, initially `gpt-5.4` |
 | `PEGGY_STATE_PATH` | Alternate DPAPI-encrypted state path | `%LOCALAPPDATA%\Peggy\state.dat` |
 | `PEGGY_OUTLOOK_SCOPE` | Authoritative Outlook mode for standalone providers | `InboxOnly` |

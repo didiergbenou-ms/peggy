@@ -92,7 +92,11 @@ public sealed class CopilotClassificationException : Exception
 public sealed class CopilotRunner : IAsyncDisposable
 {
     private const string AlertDecisionCodeKey = "Peggy.AlertDecisionCode";
+    private const string CopilotProtocolMismatchMessage =
+        "SDK protocol version mismatch";
     private static readonly TimeSpan StaleScopeAge = TimeSpan.FromMinutes(10);
+    private static readonly object SdkCopilotPathLock = new();
+    private static string? _preferredSdkCopilotPath;
     private static readonly string[] MonitoringMcpTools =
     [
         "get_turn_context",
@@ -166,8 +170,7 @@ public sealed class CopilotRunner : IAsyncDisposable
     internal static async Task<IReadOnlyList<CopilotModelOption>>
         ListAvailableModelsAsync(string copilotPath, CancellationToken ct)
     {
-        await using var client = CopilotClientFactory.Create(copilotPath);
-        await client.StartAsync(ct);
+        await using var client = await StartSdkClientAsync(copilotPath, ct);
         var models = await client.ListModelsAsync(ct);
 
         // "auto" can select a different runtime model, while Peggy verifies
@@ -204,6 +207,204 @@ public sealed class CopilotRunner : IAsyncDisposable
                 MaxContextWindowTokens:
                     model.Capabilities?.Limits?.MaxContextWindowTokens ?? 0))
             .ToList();
+    }
+
+    internal static async Task<CopilotClient> StartSdkClientAsync(
+        string preferredPath,
+        CancellationToken ct)
+    {
+        Exception? protocolMismatch = null;
+        foreach (var candidate in EnumerateSdkCopilotCandidates(preferredPath))
+        {
+            var client = CopilotClientFactory.Create(candidate);
+            try
+            {
+                await client.StartAsync(ct);
+                RememberPreferredSdkCopilotPath(candidate);
+                return client;
+            }
+            catch (Exception ex) when (IsSdkProtocolMismatch(ex))
+            {
+                protocolMismatch ??= ex;
+                await client.DisposeAsync();
+            }
+            catch
+            {
+                await client.DisposeAsync();
+                throw;
+            }
+        }
+
+        if (protocolMismatch is not null)
+        {
+            throw protocolMismatch;
+        }
+
+        throw new InvalidOperationException(
+            "Copilot CLI could not be started.");
+    }
+
+    private static IReadOnlyList<string> EnumerateSdkCopilotCandidates(
+        string preferredPath)
+    {
+        var candidates = new List<string>();
+        var unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string? candidate)
+        {
+            if (string.IsNullOrWhiteSpace(candidate))
+            {
+                return;
+            }
+
+            var normalized = candidate.Trim().Trim('"');
+            if (unique.Add(normalized))
+            {
+                candidates.Add(normalized);
+            }
+        }
+
+        if (!HasExplicitCopilotPathOverride())
+        {
+            lock (SdkCopilotPathLock)
+            {
+                Add(_preferredSdkCopilotPath);
+            }
+        }
+        Add(preferredPath);
+        if (!HasExplicitCopilotPathOverride())
+        {
+            foreach (var candidate in EnumerateInstalledCopilotCliExecutables())
+            {
+                Add(candidate);
+            }
+        }
+        return candidates;
+    }
+
+    private static void RememberPreferredSdkCopilotPath(string candidate)
+    {
+        if (!Path.IsPathRooted(candidate) || !File.Exists(candidate))
+        {
+            return;
+        }
+
+        lock (SdkCopilotPathLock)
+        {
+            _preferredSdkCopilotPath = candidate;
+        }
+    }
+
+    private static bool HasExplicitCopilotPathOverride()
+        => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(
+            "PEGGY_COPILOT_PATH"));
+
+    private static IEnumerable<string> EnumerateInstalledCopilotCliExecutables()
+    {
+        var profile = Environment.GetFolderPath(
+            Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(profile))
+        {
+            yield break;
+        }
+
+        var root = Path.Combine(profile, ".copilot-cli");
+        if (!Directory.Exists(root))
+        {
+            yield break;
+        }
+
+        var directories = Directory.GetDirectories(root);
+        Array.Sort(directories, CompareCopilotCliDirectories);
+        foreach (var directory in directories)
+        {
+            var candidate = Path.Combine(directory, "copilot.exe");
+            if (File.Exists(candidate))
+            {
+                yield return candidate;
+            }
+        }
+    }
+
+    private static int CompareCopilotCliDirectories(string left, string right)
+    {
+        var leftName = Path.GetFileName(left);
+        var rightName = Path.GetFileName(right);
+        var leftParsed = TryParseCopilotCliVersion(leftName, out var leftVersion,
+            out var leftSuffix);
+        var rightParsed = TryParseCopilotCliVersion(rightName,
+            out var rightVersion, out var rightSuffix);
+        if (leftParsed && rightParsed)
+        {
+            var versionComparison = rightVersion.CompareTo(leftVersion);
+            if (versionComparison != 0)
+            {
+                return versionComparison;
+            }
+
+            return rightSuffix.CompareTo(leftSuffix);
+        }
+
+        if (leftParsed)
+        {
+            return -1;
+        }
+
+        if (rightParsed)
+        {
+            return 1;
+        }
+
+        return string.Compare(
+            rightName,
+            leftName,
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryParseCopilotCliVersion(
+        string? value,
+        out Version version,
+        out int suffix)
+    {
+        version = new Version(0, 0);
+        suffix = -1;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var dash = value.IndexOf('-');
+        var versionPart = dash >= 0 ? value[..dash] : value;
+        if (!Version.TryParse(versionPart, out var parsedVersion))
+        {
+            return false;
+        }
+        version = parsedVersion;
+
+        if (dash >= 0 &&
+            int.TryParse(value[(dash + 1)..], out var parsedSuffix))
+        {
+            suffix = parsedSuffix;
+        }
+
+        return true;
+    }
+
+    private static bool IsSdkProtocolMismatch(Exception exception)
+    {
+        for (var current = exception;
+             current is not null;
+             current = current.InnerException)
+        {
+            if (current is InvalidOperationException &&
+                current.Message.Contains(
+                    CopilotProtocolMismatchMessage,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public async Task<CopilotAlertRunResult> RunAlertEvaluationAsync(

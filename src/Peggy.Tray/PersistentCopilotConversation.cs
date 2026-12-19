@@ -226,10 +226,11 @@ internal sealed class PersistentCopilotConversation : IAsyncDisposable
             environment["PEGGY_FOCUS_FILE"] = _focusPath;
             environment["PEGGY_ACTION_FILE"] = _actionPath;
 
-            var client = CopilotClientFactory.Create(_copilotPath);
+            var client = await CopilotRunner.StartSdkClientAsync(
+                _copilotPath,
+                ct);
             try
             {
-                await client.StartAsync(ct);
                 var session = await client.CreateSessionAsync(
                     new SessionConfig
                     {
